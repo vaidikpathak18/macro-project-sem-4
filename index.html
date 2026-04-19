@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Student Performance Analyzer</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.2/sql-wasm.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f0f4f8;
+            color: #1a202c;
+        }
+
+        .app { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+
+        header {
+            background: linear-gradient(135deg, #1a365d, #2b6cb0);
+            color: white;
+            padding: 28px 32px;
+            border-radius: 16px;
+            margin-bottom: 24px;
+        }
+        header h1 { font-size: 1.8rem; font-weight: 700; }
+        header p { opacity: 0.8; margin-top: 4px; }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+        }
+        .card h3 { font-size: 1.1rem; color: #2d3748; margin-bottom: 16px; border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; }
+
+        .subject {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr 1fr auto;
+            gap: 8px;
+            margin-bottom: 10px;
+            align-items: center;
+        }
+
+        .subject input {
+            padding: 9px 12px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            transition: border 0.2s;
+        }
+        .subject input:focus { outline: none; border-color: #3182ce; }
+        .subject input.error { border-color: #e53e3e; background: #fff5f5; }
+
+        .remove-btn {
+            background: #fed7d7;
+            color: #c53030;
+            border: none;
+            border-radius: 8px;
+            width: 32px; height: 32px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .remove-btn:hover { background: #fc8181; color: white; }
+
+        .btn-group { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        button:hover { transform: translateY(-1px); }
+
+        .btn-add { background: #ebf8ff; color: #2b6cb0; }
+        .btn-primary { background: #2b6cb0; color: white; }
+        .btn-primary:hover { background: #2c5282; }
+        .btn-save { background: #c6f6d5; color: #276749; }
+        .btn-save:hover { background: #9ae6b4; }
+        .btn-history { background: #faf089; color: #744210; }
+
+        .suggestion {
+            padding: 14px 18px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 500;
+            background: #ebf8ff;
+            color: #2b6cb0;
+            border-left: 4px solid #3182ce;
+        }
+        .suggestion.warn { background: #fff5f5; color: #c53030; border-left-color: #e53e3e; }
+
+        .meta-inputs {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .meta-inputs label { font-size: 0.8rem; color: #718096; display: block; margin-bottom: 4px; }
+        .meta-inputs input, .meta-inputs select {
+            width: 100%; padding: 9px 12px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 8px; font-size: 0.9rem;
+        }
+        .meta-inputs input:focus, .meta-inputs select:focus { outline: none; border-color: #3182ce; }
+
+        /* History Table */
+        .history-table-wrap { overflow-x: auto; margin-top: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+        th { background: #2b6cb0; color: white; padding: 10px 12px; text-align: left; }
+        td { padding: 9px 12px; border-bottom: 1px solid #e2e8f0; }
+        tr:hover td { background: #ebf8ff; }
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 0.78rem; font-weight: 600; }
+        .badge-strong { background: #c6f6d5; color: #276749; }
+        .badge-weak   { background: #fed7d7; color: #c53030; }
+
+        .chart-box { margin-bottom: 24px; }
+        .chart-box h4 { margin-bottom: 8px; color: #4a5568; }
+
+        #chartsContainer { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+
+        .history-filter {
+            display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 16px;
+        }
+        .history-filter label { font-size: 0.8rem; color: #718096; display: block; margin-bottom: 4px; }
+        .history-filter select, .history-filter input {
+            padding: 8px 12px; border: 1.5px solid #e2e8f0;
+            border-radius: 8px; font-size: 0.88rem;
+        }
+
+        .empty-state { text-align: center; padding: 32px; color: #a0aec0; }
+        .empty-state svg { width: 48px; height: 48px; margin-bottom: 12px; opacity: 0.4; }
+
+        .toast {
+            position: fixed; bottom: 24px; right: 24px;
+            background: #276749; color: white;
+            padding: 12px 20px; border-radius: 10px;
+            font-weight: 600; font-size: 0.9rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            transform: translateY(80px); opacity: 0;
+            transition: all 0.3s; z-index: 999;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+
+        @media (max-width: 600px) {
+            .subject { grid-template-columns: 1fr 1fr; }
+            .meta-inputs { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+
+    <header>
+        <h1>📊 Student Performance Analyzer</h1>
+        <p>Track, analyze, and save your academic journey semester by semester</p>
+    </header>
+
+    <!-- STUDENT META -->
+    <section class="card">
+        <h3>📋 Student & Semester Info</h3>
+        <div class="meta-inputs">
+            <div>
+                <label>Student Name</label>
+                <input type="text" id="studentName" placeholder="e.g. Rahul Sharma">
+            </div>
+            <div>
+                <label>Year</label>
+                <select id="yearSelect">
+                    <option value="1">1st Year</option>
+                    <option value="2">2nd Year</option>
+                    <option value="3">3rd Year</option>
+                    <option value="4">4th Year</option>
+                </select>
+            </div>
+            <div>
+                <label>Semester</label>
+                <select id="semSelect">
+                    <option value="1">Sem 1 (Odd)</option>
+                    <option value="2">Sem 2 (Even)</option>
+                    <option value="3">Sem 3 (Odd)</option>
+                    <option value="4">Sem 4 (Even)</option>
+                    <option value="5">Sem 5 (Odd)</option>
+                    <option value="6">Sem 6 (Even)</option>
+                    <option value="7">Sem 7 (Odd)</option>
+                    <option value="8">Sem 8 (Even)</option>
+                </select>
+            </div>
+        </div>
+    </section>
+
+    <!-- INPUT -->
+    <section class="card">
+        <h3>✏️ Enter Marks</h3>
+        <div id="subjectsContainer">
+            <div class="subject">
+                <input type="text" placeholder="Subject Name" class="subName">
+                <input type="number" placeholder="Minor 1 (max 25)" class="m1" min="0" max="25">
+                <input type="number" placeholder="Minor 2 (max 25)" class="m2" min="0" max="25">
+                <input type="number" placeholder="End Sem (max 30)" class="end" min="0" max="30">
+                <button class="remove-btn" onclick="removeSubject(this)" title="Remove">✕</button>
+            </div>
+        </div>
+        <div class="btn-group">
+            <button class="btn-add" onclick="addSubject()">+ Add Subject</button>
+            <button class="btn-primary" onclick="analyze()">📈 Analyze</button>
+            <button class="btn-save" onclick="saveToDatabase()">💾 Save to Database</button>
+        </div>
+    </section>
+
+    <!-- OUTPUT -->
+    <section class="card">
+        <h3>📉 Performance Summary</h3>
+        <div id="suggestion" class="suggestion">Enter marks and click Analyze to see your performance.</div>
+        <div id="chartsContainer"></div>
+
+        <div id="overallSection" style="display:none">
+            <h3 style="margin: 24px 0 12px">Overall Charts</h3>
+            <div class="chart-box"><canvas id="overallChart"></canvas></div>
+            <div class="chart-box"><canvas id="examChart"></canvas></div>
+            <div class="chart-box" style="max-width:360px;margin:0 auto"><canvas id="pieChart"></canvas></div>
+        </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="card">
+        <h3>🗂️ Historical Records</h3>
+        <div class="history-filter">
+            <div>
+                <label>Filter by Semester</label>
+                <select id="filterSem" onchange="loadHistory()">
+                    <option value="">All Semesters</option>
+                    <option value="1">Sem 1</option><option value="2">Sem 2</option>
+                    <option value="3">Sem 3</option><option value="4">Sem 4</option>
+                    <option value="5">Sem 5</option><option value="6">Sem 6</option>
+                    <option value="7">Sem 7</option><option value="8">Sem 8</option>
+                </select>
+            </div>
+            <div>
+                <label>Filter by Year</label>
+                <select id="filterYear" onchange="loadHistory()">
+                    <option value="">All Years</option>
+                    <option value="1">1st Year</option><option value="2">2nd Year</option>
+                    <option value="3">3rd Year</option><option value="4">4th Year</option>
+                </select>
+            </div>
+            <button onclick="clearHistory()" style="background:#fed7d7;color:#c53030;align-self:flex-end">🗑 Clear All</button>
+        </div>
+        <div id="historyTable"><div class="empty-state">No records saved yet. Analyze & save your marks!</div></div>
+    </section>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
